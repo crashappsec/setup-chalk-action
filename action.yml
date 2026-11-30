@@ -72,6 +72,12 @@ inputs:
       Whether to continue or fail build when observables setup fails.
     required: false
     default: true
+  wrap:
+    description: |
+      Comma- or space-separated list of commands to wrap with Chalk (docker, podman),
+      or false to disable wrapping. Defaults to docker.
+    required: false
+    default: docker
 
 runs:
   using: "composite"
@@ -186,6 +192,7 @@ runs:
         CHALK_API_HOST: ${{ inputs.chalkapi_host }}
         CHALK_PROFILE: ${{ inputs.profile }}
         CHALK_CONNECT: ${{ inputs.connect == 'true' && 'true' || '' }}
+        CHALK_WRAP: ${{ inputs.wrap }}
         CHALK_DEBUG: ${{ runner.debug == '1' && 'true' || '' }}
         CHALK_PUBLIC_KEY: ${{ inputs.public_key != '' && format('{0}/chalk.pub', env.CHALK_TMP) || '' }}
         CHALK_PRIVATE_KEY: ${{ inputs.private_key != '' && format('{0}/chalk.key', env.CHALK_TMP) || '' }}
@@ -209,10 +216,24 @@ runs:
       run: |
         rm -f "$CHALK_TMP/chalk.key"
 
+    # Curiosity build observables currently instrument rootful dockerd/runc and
+    # inject co-monitor via LD_PRELOAD, which deadlocks rootless Podman's passt
+    # network helper. Emit a warning + summary when skipped for Podman.
+    - name: Warn skipped build observables for Podman
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && (steps.chalk.outputs.curiosity_skipped_reason != '' || (steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap == 'podman'))
+      shell: sh
+      env:
+        SKIP_REASON: ${{ steps.chalk.outputs.curiosity_skipped_reason || 'curiosity_not_supported_on_podman' }}
+      run: |
+        echo "::warning::Curiosity not supported on Podman; skipping Curiosity build observables setup (reason: $SKIP_REASON)."
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          echo "> **Warning:** Curiosity not supported on Podman; skipped Curiosity build observables setup (\`$SKIP_REASON\`)." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
     # github doesnt support using inputs for the action version
     # so we template inline action
     - name: Template set up build observables action
-      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true'
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap != 'podman'
       shell: sh
       run: |
         path=.tmp-observe
@@ -230,7 +251,7 @@ runs:
         EOF
 
     - name: Set up build observables
-      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true'
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap != 'podman'
       uses: ./.tmp-observe
       continue-on-error: ${{ inputs.observables_continue_on_error }}
 
