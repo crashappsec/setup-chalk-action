@@ -1353,7 +1353,7 @@ if [ -n "$wrap" ] && [ "$wrap" != "false" ] && [ "$wrap" != "none" ]; then
     fi
     for _wrap_cmd in $_wrap_list; do
         case "$_wrap_cmd" in
-            docker|podman)
+            docker | podman)
                 wrap_cmd "$_wrap_cmd"
                 ;;
             *)
