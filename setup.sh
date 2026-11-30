@@ -1181,6 +1181,9 @@ while [ "$n" -gt 0 ]; do
         --chalk-path)
             chalk_path=$(realpath "$1")
             ;;
+        --wrap)
+            wrap=${1:-true}
+            ;;
         --no-wrap)
             wrap=
             ;;
@@ -1330,6 +1333,20 @@ elif [ -z "$saas" ] && [ -n "$setup" ]; then
     chalk setup
 fi
 
-if [ -n "$wrap" ]; then
-    wrap_cmd docker
+if [ -n "$wrap" ] && [ "$wrap" != "false" ] && [ "$wrap" != "none" ]; then
+    if [ "$wrap" = "true" ]; then
+        _wrap_list="docker"
+    else
+        _wrap_list=$(printf '%s' "$wrap" | tr ',' ' ')
+    fi
+    for _wrap_cmd in $_wrap_list; do
+        case "$_wrap_cmd" in
+            docker|podman)
+                wrap_cmd "$_wrap_cmd"
+                ;;
+            *)
+                fatal "Unsupported command in --wrap / CHALK_WRAP: '$_wrap_cmd' (supported: docker, podman)"
+                ;;
+        esac
+    done
 fi

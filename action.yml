@@ -72,6 +72,12 @@ inputs:
       Whether to continue or fail build when observables setup fails.
     required: false
     default: true
+  wrap:
+    description: |
+      Comma- or space-separated list of commands to wrap with Chalk (docker, podman),
+      or false to disable wrapping. Defaults to docker.
+    required: false
+    default: docker
 
 runs:
   using: "composite"
@@ -186,6 +192,7 @@ runs:
         CHALK_API_HOST: ${{ inputs.chalkapi_host }}
         CHALK_PROFILE: ${{ inputs.profile }}
         CHALK_CONNECT: ${{ inputs.connect == 'true' && 'true' || '' }}
+        CHALK_WRAP: ${{ inputs.wrap }}
         CHALK_DEBUG: ${{ runner.debug == '1' && 'true' || '' }}
         CHALK_PUBLIC_KEY: ${{ inputs.public_key != '' && format('{0}/chalk.pub', env.CHALK_TMP) || '' }}
         CHALK_PRIVATE_KEY: ${{ inputs.private_key != '' && format('{0}/chalk.key', env.CHALK_TMP) || '' }}
