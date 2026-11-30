@@ -218,12 +218,17 @@ runs:
 
     # Curiosity build observables currently instrument rootful dockerd/runc and
     # inject co-monitor via LD_PRELOAD, which deadlocks rootless Podman's passt
-    # network helper. Skip observables setup when wrapping Podman only.
-    - name: Notice skipped build observables for Podman
-      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap == 'podman'
+    # network helper. Emit a warning + summary when skipped for Podman.
+    - name: Warn skipped build observables for Podman
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && (steps.chalk.outputs.curiosity_skipped_reason != '' || (steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap == 'podman'))
       shell: sh
+      env:
+        SKIP_REASON: ${{ steps.chalk.outputs.curiosity_skipped_reason || 'curiosity_not_supported_on_podman' }}
       run: |
-        echo "::notice::Skipping setup-chalk-build-observables for wrap=podman (Curiosity co-monitor currently targets Docker/runc and deadlocks rootless Podman passt)."
+        echo "::warning::Curiosity not supported on Podman; skipping Curiosity build observables setup (reason: $SKIP_REASON)."
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          echo "> **Warning:** Curiosity not supported on Podman; skipped Curiosity build observables setup (\`$SKIP_REASON\`)." >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     # github doesnt support using inputs for the action version
     # so we template inline action

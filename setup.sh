@@ -701,6 +701,10 @@ load_custom_profile() {
     _lcp_headers=$(mktemp co_headers.XXXXXX)
     _lcp_chalk_version=$(get_chalk_version)
     _lcp_query="chalkVersion=$_lcp_chalk_version&chalkProfileKey=$profile&os=$os&architecture=$arch&saas=${saas:-false}&verbose=${debug:-false}"
+    _lcp_wrap_param=$(printf '%s' "${wrap:-}" | tr ' ' ',' | tr -s ',')
+    if [ -n "$_lcp_wrap_param" ] && [ "$_lcp_wrap_param" != "true" ]; then
+        _lcp_query="$_lcp_query&wrap=$_lcp_wrap_param"
+    fi
     _lcp_curiosity_rc=
     case "$observables_version" in
         curiosity-rc-*)
@@ -729,6 +733,7 @@ load_custom_profile() {
     [ -z "$_lcp_params_url" ] && fatal "Could not find header x-chalk-component-parameters-url from response"
     _lcp_run_setup=$(optional_header_value "$_lcp_headers" x-chalk-setup)
     _lcp_build_obs=$(optional_header_value "$_lcp_headers" x-chalk-build-observables)
+    _lcp_build_obs_skipped=$(optional_header_value "$_lcp_headers" x-chalk-build-observables-skipped-reason)
     _lcp_curiosity_archive=$(optional_header_value "$_lcp_headers" x-chalk-curiosity-archive)
     _lcp_curiosity_home=$(optional_header_value "$_lcp_headers" x-chalk-curiosity-home)
     _lcp_component=$(mktemp co_component_XXXXXX).c4m
@@ -755,7 +760,14 @@ load_custom_profile() {
         info "Setting up CrashOverride Chalk attestation"
         chalk setup
     fi
-    if [ "$_lcp_build_obs" = "true" ] \
+    if [ "$_lcp_wrap_param" = "podman" ] \
+        && { [ "$_lcp_build_obs" = "true" ] || [ -n "$_lcp_build_obs_skipped" ]; }; then
+        warn "Curiosity not supported on Podman; skipping Curiosity build observables for profile '$profile'."
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            echo "setup_build_observables=false" >> "$GITHUB_OUTPUT"
+            echo "curiosity_skipped_reason=${_lcp_build_obs_skipped:-curiosity_not_supported_on_podman}" >> "$GITHUB_OUTPUT"
+        fi
+    elif [ "$_lcp_build_obs" = "true" ] \
         && [ -n "${GITHUB_OUTPUT:-}" ] \
         && [ -n "$_lcp_curiosity_archive" ]; then
         info "Enabling build observables for this workflow"
