@@ -216,10 +216,19 @@ runs:
       run: |
         rm -f "$CHALK_TMP/chalk.key"
 
+    # Curiosity build observables currently instrument rootful dockerd/runc and
+    # inject co-monitor via LD_PRELOAD, which deadlocks rootless Podman's passt
+    # network helper. Skip observables setup when wrapping Podman only.
+    - name: Notice skipped build observables for Podman
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap == 'podman'
+      shell: sh
+      run: |
+        echo "::notice::Skipping setup-chalk-build-observables for wrap=podman (Curiosity co-monitor currently targets Docker/runc and deadlocks rootless Podman passt)."
+
     # github doesnt support using inputs for the action version
     # so we template inline action
     - name: Template set up build observables action
-      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true'
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap != 'podman'
       shell: sh
       run: |
         path=.tmp-observe
@@ -237,7 +246,7 @@ runs:
         EOF
 
     - name: Set up build observables
-      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true'
+      if: env.__CHALK_ALREADY_SETUP__ == '' && runner.os == 'Linux' && steps.chalk.outputs.setup_build_observables == 'true' && inputs.wrap != 'podman'
       uses: ./.tmp-observe
       continue-on-error: ${{ inputs.observables_continue_on_error }}
 
